@@ -21,6 +21,11 @@ histórico datado, ignorando tudo o que aconteceu depois da data:
   até à data), congelada na data do perdão se a prestação ficou isenta; o
   Juros de Mora (encargo único) sobre o capital+juros em atraso no primeiro
   dia de atraso. Nunca abaixo do que já foi pago/perdoado contra eles.
+- Plano em vigor na data: se o pedido foi reestruturado depois da data, as
+  prestações dessa altura são as do `plano_anterior` da primeira
+  Reestruturacao De Credito posterior à data (não o plano atual).
+- Acordo de Pagamento: sem Multa nem Juros de Mora antes de
+  `encargos_a_partir_de` da prestação.
 - Execucao De Garantia submetida com `data` até à data: o pedido conta como
   liquidado nessa data, tal como `marcar_como_liquidado`.
 
@@ -43,6 +48,7 @@ from entre_mc.utils.reembolso import (
 	atualizar_estado_da_linha,
 	calcular_multa_acumulada,
 	calcular_saldos,
+	encargos_em_vigor,
 )
 
 CAMPO_PAGO_POR_COMPONENTE = {
@@ -173,10 +179,36 @@ def get_situacoes(filters, data_referencia):
 	for linha in frappe.get_all(
 		"Plano De Amortizacao",
 		filters={"parenttype": "Pedido De Credito", "parent": ["in", nomes]},
-		fields=["parent", "numero", "data_limite_pagamento", "capital_mensal", "juros_mensais"],
+		fields=["parent", "numero", "data_limite_pagamento", "capital_mensal", "juros_mensais", "status", "encargos_a_partir_de"],
 		order_by="numero asc",
 	):
 		linhas_por_pedido.setdefault(linha.parent, []).append(linha)
+
+	# Uma Reestruturação posterior à data substituiu as prestações em aberto: o
+	# plano em vigor na data é o `plano_anterior` da primeira depois dela.
+	primeira_posterior = {}
+	for r in frappe.get_all(
+		"Reestruturacao De Credito",
+		filters={"docstatus": 1, "pedido_de_credito": ["in", nomes], "data_da_reestruturacao": [">", data_referencia]},
+		fields=["name", "pedido_de_credito"],
+		order_by="data_da_reestruturacao asc, creation asc",
+	):
+		primeira_posterior.setdefault(r.pedido_de_credito, r.name)
+	if primeira_posterior:
+		planos_anteriores = {}
+		for linha in frappe.get_all(
+			"Plano De Amortizacao",
+			filters={
+				"parenttype": "Reestruturacao De Credito",
+				"parentfield": "plano_anterior",
+				"parent": ["in", list(primeira_posterior.values())],
+			},
+			fields=["parent", "numero", "data_limite_pagamento", "capital_mensal", "juros_mensais", "status", "encargos_a_partir_de"],
+			order_by="numero asc",
+		):
+			planos_anteriores.setdefault(linha.parent, []).append(linha)
+		for nome_pedido, reestruturacao in primeira_posterior.items():
+			linhas_por_pedido[nome_pedido] = planos_anteriores.get(reestruturacao, [])
 
 	alocacoes = frappe.db.sql(
 		"""
@@ -328,8 +360,11 @@ def _reconstruir_pedido(
 				pagamentos=pagamentos_cj.get(linha.numero, []),
 				periodos_congelados=list(periodos_congelados),
 			)
-		if dias_atraso > 0 and flt(pedido.juros_de_mora):
+		if dias_atraso > 0 and flt(pedido.juros_de_mora) and encargos_em_vigor(linha, data_referencia):
 			inicio_atraso = getdate(add_days(linha.data_limite_pagamento, int(tolerancia) + 1))
+			if linha.encargos_a_partir_de:
+				# Acordo de Pagamento: a Mora só entra quando os encargos voltam a contar.
+				inicio_atraso = max(inicio_atraso, getdate(linha.encargos_a_partir_de))
 			# Uma prestação que entrou em atraso com a dívida congelada só recebe a
 			# Mora quando (e se) a dívida for descongelada.
 			congelado = next(

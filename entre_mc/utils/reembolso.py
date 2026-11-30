@@ -279,6 +279,14 @@ def calcular_indicadores_de_atraso(rows, settings, hoje):
 	}
 
 
+def encargos_em_vigor(row, data):
+	"""Falso enquanto `data` for anterior a `encargos_a_partir_de` da prestação -
+	prestações de um Acordo de Pagamento (Reestruturacao De Credito) só geram
+	Multa e Juros de Mora depois da última data do acordo ou da sua quebra."""
+	inicio = row.get("encargos_a_partir_de")
+	return not inicio or getdate(data) >= getdate(inicio)
+
+
 def atualizar_encargos_da_linha(row, taxa_diaria_de_multa, juros_de_mora, settings, data_pagamento, precision):
 	if row.get("encargos_congelados"):
 		# Dívida congelada (ver Congelamento De Divida): a Multa e o Juros de Mora
@@ -286,8 +294,9 @@ def atualizar_encargos_da_linha(row, taxa_diaria_de_multa, juros_de_mora, settin
 		return
 
 	dias_atraso = date_diff(data_pagamento, row.data_limite_pagamento) - flt(settings.dias_de_tolerancia)
-	if dias_atraso <= 0:
-		# A prestação não está em atraso nesta data de referência. Normalmente isto
+	if dias_atraso <= 0 or not encargos_em_vigor(row, data_pagamento):
+		# Sem encargos nesta data: a prestação não está em atraso ou ainda está
+		# dentro de um Acordo de Pagamento (`encargos_a_partir_de`). Normalmente isto
 		# já vem assim (nunca foi tocado); mas se `data_pagamento` for retroativa a
 		# um momento anterior ao que gerou o valor gravado (Reembolso com data de
 		# pagamento no passado, depois de a tarefa diária já ter avançado o encargo
@@ -340,6 +349,8 @@ def calcular_multa_acumulada(
 	conta os dias que geraram Multa.
 	"""
 	inicio = getdate(add_days(row.data_limite_pagamento, int(flt(settings.dias_de_tolerancia)) + 1))
+	if row.get("encargos_a_partir_de"):
+		inicio = max(inicio, getdate(row.encargos_a_partir_de))
 	if desde:
 		inicio = max(inicio, getdate(desde))
 	fim = getdate(ate)

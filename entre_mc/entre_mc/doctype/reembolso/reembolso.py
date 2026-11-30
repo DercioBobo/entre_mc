@@ -13,7 +13,11 @@ from entre_mc.utils.reembolso import (
 	atualizar_encargos_da_linha,
 	atualizar_estado_da_linha,
 )
-from entre_mc.utils.reestruturacao import impedir_cancelamento_apos_reestruturacao
+from entre_mc.utils.reestruturacao import (
+	aplicar_acordo,
+	impedir_cancelamento_apos_reestruturacao,
+	reabrir_acordo_cumprido,
+)
 
 LABEL_TO_CAMPO_PAGO = {
 	"Juros de Mora": "juros_mora_pago",
@@ -46,6 +50,9 @@ class Reembolso(Document):
 				)
 			)
 		settings = get_settings()
+		# Mesmo resultado que on_submit: um Acordo de Pagamento já quebrado nesta
+		# data faz as prestações voltar a gerar encargos (só em memória aqui).
+		aplicar_acordo(pedido, settings, self.data_de_pagamento)
 
 		alocacoes = aplicar_alocacao(
 			pedido.plano_de_amortizacao,
@@ -70,6 +77,7 @@ class Reembolso(Document):
 		"""
 		pedido = frappe.get_doc("Pedido De Credito", self.pedido_de_credito, for_update=True)
 		settings = get_settings()
+		aplicar_acordo(pedido, settings, self.data_de_pagamento, persistir=True)
 
 		aplicar_alocacao(
 			pedido.plano_de_amortizacao,
@@ -81,6 +89,8 @@ class Reembolso(Document):
 		)
 
 		pedido.atualizar_saldo_em_divida()
+		# Este pagamento pode ter cumprido o acordo.
+		aplicar_acordo(pedido, settings, self.data_de_pagamento, persistir=True)
 		if pedido.todas_as_prestacoes_pagas():
 			pedido.status = "Liquidado"
 		pedido.save(ignore_permissions=True)
@@ -119,6 +129,7 @@ class Reembolso(Document):
 			) else "Pendente"
 
 		pedido.atualizar_saldo_em_divida()
+		reabrir_acordo_cumprido(pedido)
 		if pedido.status == "Liquidado" and not pedido.todas_as_prestacoes_pagas():
 			pedido.status = "Em Curso"
 		pedido.save(ignore_permissions=True)
@@ -143,6 +154,7 @@ def obter_contexto(pedido_de_credito):
 	linhas = pedido.plano_de_amortizacao
 	settings = get_settings()
 	hoje = getdate(nowdate())
+	aplicar_acordo(pedido, settings, hoje)
 
 	for linha in linhas:
 		if linha.status not in ESTADOS_FECHADOS:

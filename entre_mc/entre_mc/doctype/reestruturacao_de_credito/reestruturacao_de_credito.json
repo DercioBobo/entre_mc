@@ -10,6 +10,8 @@
   "cliente",
   "cb_1",
   "data_da_reestruturacao",
+  "tipo",
+  "estado",
   "anexo",
   "sb_motivo",
   "motivo",
@@ -21,6 +23,20 @@
   "mora_em_aberto",
   "cb_saldo_2",
   "saldo_total",
+  "sb_acordo",
+  "linhas_do_acordo",
+  "modo_de_quebra",
+  "dias_para_quebra",
+  "cb_acordo",
+  "total_acordado",
+  "minimo_a_recuperar",
+  "ultima_data_do_acordo",
+  "data_da_quebra",
+  "cb_acordo_2",
+  "multa_incluida",
+  "mora_incluida",
+  "multa_perdoada",
+  "mora_perdoada",
   "sb_condicoes",
   "valor_a_reestruturar",
   "nova_taxa_de_juros",
@@ -34,7 +50,13 @@
   "novo_plano",
   "sb_plano_anterior",
   "plano_anterior",
-  "ultima_prestacao_mantida"
+  "ultima_prestacao_mantida",
+  "sb_substituicoes",
+  "reestruturacao_substituida",
+  "estado_da_substituida",
+  "congelamento_terminado",
+  "cb_substituicoes",
+  "terminada_por"
  ],
  "fields": [
   {
@@ -74,6 +96,26 @@
    "in_list_view": 1,
    "label": "Data da Reestruturação",
    "reqd": 1
+  },
+  {
+   "default": "Acordo de Pagamento",
+   "fieldname": "tipo",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Tipo",
+   "options": "Acordo de Pagamento\nNovo Plano",
+   "reqd": 1
+  },
+  {
+   "fieldname": "estado",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Estado",
+   "no_copy": 1,
+   "options": "\nAtivo\nCumprido\nQuebrado\nTerminado",
+   "read_only": 1
   },
   {
    "fieldname": "anexo",
@@ -137,6 +179,100 @@
    "read_only": 1
   },
   {
+   "depends_on": "eval:doc.tipo=='Acordo de Pagamento'",
+   "description": "O total acordado nunca pode ser inferior ao Capital + Juros em aberto. Multa e Juros de Mora podem ser incluídos ou perdoados (no todo ou em parte). Durante o acordo não há Multa nem Juros de Mora.",
+   "fieldname": "sb_acordo",
+   "fieldtype": "Section Break",
+   "label": "Acordo de Pagamento"
+  },
+  {
+   "fieldname": "linhas_do_acordo",
+   "fieldtype": "Table",
+   "label": "Pagamentos Acordados",
+   "options": "Linha Do Acordo"
+  },
+  {
+   "default": "Só na última data",
+   "description": "Quando o acordo é dado como quebrado e os encargos voltam a contar (só sobre o que ficar por pagar, a partir dessa data).",
+   "fieldname": "modo_de_quebra",
+   "fieldtype": "Select",
+   "label": "Quebra do Acordo",
+   "options": "Só na última data\nApós dias de atraso"
+  },
+  {
+   "depends_on": "eval:doc.modo_de_quebra=='Após dias de atraso'",
+   "fieldname": "dias_para_quebra",
+   "fieldtype": "Int",
+   "label": "Dias de atraso para quebrar",
+   "mandatory_depends_on": "eval:doc.tipo=='Acordo de Pagamento' && doc.modo_de_quebra=='Após dias de atraso'"
+  },
+  {
+   "fieldname": "cb_acordo",
+   "fieldtype": "Column Break"
+  },
+  {
+   "bold": 1,
+   "fieldname": "total_acordado",
+   "fieldtype": "Currency",
+   "label": "Total Acordado",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "minimo_a_recuperar",
+   "fieldtype": "Currency",
+   "label": "Mínimo (Capital + Juros)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "ultima_data_do_acordo",
+   "fieldtype": "Date",
+   "label": "Última Data do Acordo",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "data_da_quebra",
+   "fieldtype": "Date",
+   "label": "Data da Quebra",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_acordo_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "multa_incluida",
+   "fieldtype": "Currency",
+   "label": "Multa Incluída",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "mora_incluida",
+   "fieldtype": "Currency",
+   "label": "Juros de Mora Incluído",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "multa_perdoada",
+   "fieldtype": "Currency",
+   "label": "Multa Perdoada",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "mora_perdoada",
+   "fieldtype": "Currency",
+   "label": "Juros de Mora Perdoado",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.tipo!='Acordo de Pagamento'",
    "fieldname": "sb_condicoes",
    "fieldtype": "Section Break",
    "label": "Novas Condições"
@@ -161,7 +297,7 @@
    "fieldname": "novo_prazo",
    "fieldtype": "Int",
    "label": "Prazo (meses)",
-   "reqd": 1
+   "mandatory_depends_on": "eval:doc.tipo!='Acordo de Pagamento'"
   },
   {
    "fieldname": "nova_frequencia",
@@ -216,11 +352,53 @@
    "label": "Última Prestação Mantida",
    "no_copy": 1,
    "read_only": 1
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "sb_substituicoes",
+   "fieldtype": "Section Break",
+   "label": "Acordos e Congelamentos Terminados"
+  },
+  {
+   "fieldname": "reestruturacao_substituida",
+   "fieldtype": "Link",
+   "label": "Terminou o Acordo/Reestruturação",
+   "no_copy": 1,
+   "options": "Reestruturacao De Credito",
+   "read_only": 1
+  },
+  {
+   "fieldname": "estado_da_substituida",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Estado anterior da substituída",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "congelamento_terminado",
+   "fieldtype": "Link",
+   "label": "Terminou o Congelamento",
+   "no_copy": 1,
+   "options": "Congelamento De Divida",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_substituicoes",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "terminada_por",
+   "fieldtype": "Link",
+   "label": "Terminado por",
+   "no_copy": 1,
+   "options": "Reestruturacao De Credito",
+   "read_only": 1
   }
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-16 00:00:00.000000",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Entre MC",
  "name": "Reestruturacao De Credito",

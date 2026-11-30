@@ -77,6 +77,9 @@ fixtures = [
 					"Simulacao De Credito",
 					"Auto de Entrega e Termo de Fiel Depositário",
 					"Recibo de Quitação e Devolucao Da Garantia",
+					"Recibo de Reembolso",
+					"Declaração de Desembolso",
+					"Acordo de Pagamento",
 				],
 			]
 		],

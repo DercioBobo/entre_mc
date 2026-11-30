@@ -18,6 +18,7 @@ from entre_mc.utils.reembolso import (
 	calcular_indicadores_de_atraso,
 	calcular_saldos,
 )
+from entre_mc.utils.reestruturacao import aplicar_acordo
 
 APROVADO = "Aprovado"
 
@@ -187,6 +188,7 @@ def plano_com_encargos_atuais(pedido_de_credito):
 	pedido = frappe.get_doc("Pedido De Credito", pedido_de_credito)
 	settings = get_settings()
 	hoje = getdate(nowdate())
+	aplicar_acordo(pedido, settings, hoje)
 
 	for linha in pedido.plano_de_amortizacao:
 		if linha.status not in ESTADOS_FECHADOS:

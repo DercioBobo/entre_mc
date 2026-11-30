@@ -70,6 +70,7 @@ def get_data(filters):
 			"multa_perdoada",
 			"isento_de_multa",
 			"encargos_congelados",
+			"encargos_a_partir_de",
 			"juros_mora_aplicado",
 			"juros_mora_pago",
 			"juros_mora_perdoado",

@@ -8,6 +8,7 @@ from frappe.utils import date_diff, flt, getdate, nowdate
 
 from entre_mc.entre_mc.doctype.mc_settings.mc_settings import get_settings
 from entre_mc.utils.reembolso import ESTADOS_FECHADOS, atualizar_encargos_da_linha, atualizar_estado_da_linha
+from entre_mc.utils.reestruturacao import aplicar_acordo
 
 ESTADOS_EM_ABERTO = ("Em Curso", "Incumprimento")
 
@@ -50,6 +51,8 @@ def atualizar_atrasos():
 
 def _atualizar_pedido(nome_pedido, settings, hoje):
 	pedido = frappe.get_doc("Pedido De Credito", nome_pedido)
+	# Acordo de Pagamento: quebrado -> os encargos voltam a contar; todo pago -> Cumprido.
+	aplicar_acordo(pedido, settings, hoje, persistir=True)
 
 	maior_atraso = 0
 	for row in pedido.plano_de_amortizacao:

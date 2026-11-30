@@ -40,6 +40,7 @@ from entre_mc.utils.reembolso import (
 	decompor_saldos,
 	limpar_cache_de_periodos_congelados,
 )
+from entre_mc.utils.reestruturacao import acordo_em_vigor
 
 ESTADOS_ATIVOS = ("Em Curso", "Incumprimento")
 
@@ -55,6 +56,14 @@ class CongelamentoDeDivida(Document):
 			)
 		if pedido.congelado:
 			frappe.throw(_("A dívida do Pedido De Credito {0} já está congelada.").format(pedido.name))
+		acordo = acordo_em_vigor(pedido.name)
+		if acordo:
+			# Só um acordo ou congelamento em vigor de cada vez - e durante o acordo
+			# já não há encargos. Para congelar, terminar primeiro o acordo.
+			frappe.throw(
+				_("O Pedido De Credito {0} tem um Acordo de Pagamento ativo ({1}), durante o qual já não há encargos. "
+				"Não é possível congelar a dívida enquanto o acordo estiver ativo.").format(pedido.name, acordo.name)
+			)
 		if getdate(self.data_do_congelamento) > getdate(nowdate()):
 			frappe.throw(_("A Data do Congelamento não pode ser futura."))
 
