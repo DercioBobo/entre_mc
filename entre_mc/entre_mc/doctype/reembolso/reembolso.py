@@ -85,6 +85,18 @@ class Reembolso(Document):
 			pedido.status = "Liquidado"
 		pedido.save(ignore_permissions=True)
 
+		# Gravado no próprio Reembolso para o recibo continuar certo mesmo depois de
+		# pagamentos posteriores mudarem o saldo do Pedido. `aplicar_alocacao` já
+		# atualizou Multa/Mora até à data de pagamento e falha se o montante exceder
+		# o total em falta, por isso o saldo antes é exatamente o de depois + o pago.
+		saldo_apos = flt(pedido.saldo_em_divida)
+		self.db_set(
+			{
+				"saldo_apos_pagamento": saldo_apos,
+				"saldo_antes_do_pagamento": flt(saldo_apos + flt(self.montante_pago)),
+			}
+		)
+
 	def before_cancel(self):
 		impedir_cancelamento_apos_reestruturacao(
 			self.pedido_de_credito, [alocacao.prestacao for alocacao in self.alocacoes]
