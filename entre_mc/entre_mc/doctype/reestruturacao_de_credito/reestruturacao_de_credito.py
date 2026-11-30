@@ -9,7 +9,7 @@ cliente devedor, sem perder o plano anterior. Dois tipos:
 - **Acordo de Pagamento**: datas e valores livres ("até dia X paga Y"), com um
   total fixo sem juros novos. Nunca inferior ao Capital + Juros em aberto
   (lucro da instituição); a Multa e o Juros de Mora em aberto podem ser
-  incluídos ou perdoados, no todo ou em parte. Durante o acordo não há
+  incluídos (caixas Incluir Multa / Incluir Juros de Mora) ou perdoados. Durante o acordo não há
   encargos; se quebrar (na última data ou após X dias de atraso numa data
   intermédia - ver `entre_mc.utils.reestruturacao`), os encargos voltam a contar
   a partir da quebra, só sobre o que ficar por pagar.
@@ -135,22 +135,29 @@ class ReestruturacaoDeCredito(Document):
 	def _preparar_acordo(self, settings):
 		"""Valida os pagamentos acordados e gera deles o `novo_plano`.
 
-		O Total Acordado tem de cobrir pelo menos o Capital + Juros em aberto (todo,
-		vencido ou não). O que exceder esse mínimo cobre primeiro o Juros de Mora e
-		depois a Multa; o que ficar de fora de ambos é perdoado (ver o alerta no
-		formulário). Cada pagamento é dividido em Capital e "Juros" na proporção do
+		O Total Acordado tem de ser exatamente o Total a Acordar: o Capital + Juros
+		em aberto (todo, vencido ou não), que nunca se perdoam, mais a Multa e/ou o
+		Juros de Mora em aberto se estiverem marcados para incluir - o que não for
+		marcado é perdoado (ver o alerta no formulário). Cada pagamento é dividido em Capital e "Juros" na proporção do
 		Capital no total - a Multa e a Mora incluídas entram na parte de Juros, que é
 		o rendimento da instituição, e não voltam a ser contadas como Multa/Mora."""
 		linhas = sorted(self.linhas_do_acordo, key=lambda l: (getdate(l.data_limite) if l.data_limite else None, l.idx))
 		minimo = flt(flt(self.capital_em_aberto) + flt(self.juros_em_aberto), 2)
 		self.minimo_a_recuperar = minimo
+		self.mora_incluida = flt(self.mora_em_aberto, 2) if self.incluir_mora else 0
+		self.multa_incluida = flt(self.multa_em_aberto, 2) if self.incluir_multa else 0
+		self.mora_perdoada = flt(flt(self.mora_em_aberto) - self.mora_incluida, 2)
+		self.multa_perdoada = flt(flt(self.multa_em_aberto) - self.multa_incluida, 2)
+		alvo = flt(minimo + self.mora_incluida + self.multa_incluida, 2)
+		self.valor_por_acordar = alvo
+		total = flt(sum(flt(linha.valor) for linha in linhas), 2)
+		self.total_acordado = total
+		self.em_falta = flt(alvo - total, 2)
 		if not linhas:
 			# Rascunho ainda sem pagamentos: grava na mesma, para mostrar o Saldo em
-			# Aberto e o mínimo - os pagamentos só são exigidos ao submeter.
-			for campo in ("total_acordado", "multa_incluida", "mora_incluida", "valor_a_reestruturar", "diferenca"):
-				self.set(campo, 0)
-			self.multa_perdoada = flt(self.multa_em_aberto, 2)
-			self.mora_perdoada = flt(self.mora_em_aberto, 2)
+			# Aberto e o Total a Acordar - os pagamentos só são exigidos ao submeter.
+			self.valor_a_reestruturar = 0
+			self.diferenca = 0
 			self.ultima_data_do_acordo = None
 			self.set("novo_plano", [])
 			return
@@ -171,29 +178,21 @@ class ReestruturacaoDeCredito(Document):
 			frappe.throw(_("Os Dias de atraso para quebrar não podem ser negativos."))
 		self.modo_de_quebra = self.modo_de_quebra or "Só na última data"
 
-		total = flt(sum(flt(linha.valor) for linha in linhas), 2)
 		moeda = frappe.db.get_default("currency")
-		if total < minimo - 0.005:
+		if total < alvo - 0.005:
 			frappe.throw(
-				_(
-					"O Total Acordado ({0}) não pode ser inferior ao Capital + Juros em aberto ({1}). Faltam {2}."
-				).format(fmt_money(total, currency=moeda), fmt_money(minimo, currency=moeda), fmt_money(minimo - total, currency=moeda)),
-				title=_("Valor abaixo do mínimo"),
+				_("O Total Acordado ({0}) é inferior ao Total a Acordar ({1}). Faltam {2}.").format(
+					fmt_money(total, currency=moeda), fmt_money(alvo, currency=moeda), fmt_money(alvo - total, currency=moeda)
+				),
+				title=_("Valor abaixo do Total a Acordar"),
 			)
-		if total > flt(self.saldo_total) + 0.005:
+		if total > alvo + 0.005:
 			frappe.throw(
-				_("O Total Acordado ({0}) excede o Saldo Total em aberto ({1}).").format(
-					fmt_money(total, currency=moeda), fmt_money(self.saldo_total, currency=moeda)
-				)
+				_("O Total Acordado ({0}) excede o Total a Acordar ({1}) em {2}.").format(
+					fmt_money(total, currency=moeda), fmt_money(alvo, currency=moeda), fmt_money(total - alvo, currency=moeda)
+				),
+				title=_("Valor acima do Total a Acordar"),
 			)
-
-		excedente = flt(total - minimo, 2)
-		self.mora_incluida = flt(min(excedente, flt(self.mora_em_aberto)), 2)
-		self.multa_incluida = flt(min(excedente - self.mora_incluida, flt(self.multa_em_aberto)), 2)
-		self.mora_perdoada = flt(flt(self.mora_em_aberto) - self.mora_incluida, 2)
-		self.multa_perdoada = flt(flt(self.multa_em_aberto) - self.multa_incluida, 2)
-
-		self.total_acordado = total
 		self.valor_a_reestruturar = total
 		self.diferenca = flt(total - flt(self.saldo_total), 2)
 		self.ultima_data_do_acordo = max(getdate(linha.data_limite) for linha in linhas)

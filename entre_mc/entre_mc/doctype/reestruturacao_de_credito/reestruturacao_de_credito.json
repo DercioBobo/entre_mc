@@ -26,19 +26,27 @@
   "sb_plano_atual",
   "plano_atual_html",
   "sb_acordo",
-  "linhas_do_acordo",
+  "incluir_mora",
+  "incluir_multa",
+  "cb_acordo",
+  "minimo_a_recuperar",
+  "valor_por_acordar",
+  "cb_acordo_2",
   "modo_de_quebra",
   "dias_para_quebra",
-  "cb_acordo",
+  "sb_pagamentos",
+  "linhas_do_acordo",
+  "sb_resumo_acordo",
   "total_acordado",
-  "minimo_a_recuperar",
+  "em_falta",
   "ultima_data_do_acordo",
   "data_da_quebra",
-  "cb_acordo_2",
-  "multa_incluida",
+  "cb_resumo",
   "mora_incluida",
-  "multa_perdoada",
+  "multa_incluida",
+  "cb_resumo_2",
   "mora_perdoada",
+  "multa_perdoada",
   "sb_condicoes",
   "valor_a_reestruturar",
   "nova_taxa_de_juros",
@@ -194,16 +202,47 @@
   },
   {
    "depends_on": "eval:doc.tipo=='Acordo de Pagamento'",
-   "description": "O total acordado nunca pode ser inferior ao Capital + Juros em aberto. Multa e Juros de Mora podem ser incluídos ou perdoados (no todo ou em parte). Durante o acordo não há Multa nem Juros de Mora.",
+   "description": "O Capital + Juros em aberto são sempre recuperados. Marque se a Multa e o Juros de Mora em aberto entram no acordo - o que não for marcado é perdoado. Durante o acordo não há Multa nem Juros de Mora.",
    "fieldname": "sb_acordo",
    "fieldtype": "Section Break",
    "label": "Acordo de Pagamento"
   },
   {
-   "fieldname": "linhas_do_acordo",
-   "fieldtype": "Table",
-   "label": "Pagamentos Acordados",
-   "options": "Linha Do Acordo"
+   "default": "0",
+   "fieldname": "incluir_mora",
+   "fieldtype": "Check",
+   "label": "Incluir o Juros de Mora em aberto"
+  },
+  {
+   "default": "0",
+   "fieldname": "incluir_multa",
+   "fieldtype": "Check",
+   "label": "Incluir a Multa em aberto",
+   "description": "O que não for incluído é perdoado."
+  },
+  {
+   "fieldname": "cb_acordo",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "minimo_a_recuperar",
+   "fieldtype": "Currency",
+   "label": "Mínimo (Capital + Juros)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "bold": 1,
+   "fieldname": "valor_por_acordar",
+   "fieldtype": "Currency",
+   "label": "Total a Acordar",
+   "no_copy": 1,
+   "read_only": 1,
+   "description": "Capital + Juros em aberto + a Multa/Juros de Mora incluídos."
+  },
+  {
+   "fieldname": "cb_acordo_2",
+   "fieldtype": "Column Break"
   },
   {
    "default": "Só na última data",
@@ -221,8 +260,22 @@
    "mandatory_depends_on": "eval:doc.tipo=='Acordo de Pagamento' && doc.modo_de_quebra=='Após dias de atraso'"
   },
   {
-   "fieldname": "cb_acordo",
-   "fieldtype": "Column Break"
+   "depends_on": "eval:doc.tipo=='Acordo de Pagamento'",
+   "fieldname": "sb_pagamentos",
+   "fieldtype": "Section Break",
+   "label": "Pagamentos Acordados"
+  },
+  {
+   "fieldname": "linhas_do_acordo",
+   "fieldtype": "Table",
+   "label": "",
+   "options": "Linha Do Acordo"
+  },
+  {
+   "depends_on": "eval:doc.tipo=='Acordo de Pagamento'",
+   "fieldname": "sb_resumo_acordo",
+   "fieldtype": "Section Break",
+   "label": "Resumo do Acordo"
   },
   {
    "bold": 1,
@@ -233,11 +286,13 @@
    "read_only": 1
   },
   {
-   "fieldname": "minimo_a_recuperar",
+   "bold": 1,
+   "fieldname": "em_falta",
    "fieldtype": "Currency",
-   "label": "Mínimo (Capital + Juros)",
+   "label": "Por Distribuir",
    "no_copy": 1,
-   "read_only": 1
+   "read_only": 1,
+   "description": "Total a Acordar menos o Total Acordado - tem de ficar a 0."
   },
   {
    "fieldname": "ultima_data_do_acordo",
@@ -254,15 +309,8 @@
    "read_only": 1
   },
   {
-   "fieldname": "cb_acordo_2",
+   "fieldname": "cb_resumo",
    "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "multa_incluida",
-   "fieldtype": "Currency",
-   "label": "Multa Incluída",
-   "no_copy": 1,
-   "read_only": 1
   },
   {
    "fieldname": "mora_incluida",
@@ -272,16 +320,27 @@
    "read_only": 1
   },
   {
-   "fieldname": "multa_perdoada",
+   "fieldname": "multa_incluida",
    "fieldtype": "Currency",
-   "label": "Multa Perdoada",
+   "label": "Multa Incluída",
    "no_copy": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "cb_resumo_2",
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "mora_perdoada",
    "fieldtype": "Currency",
    "label": "Juros de Mora Perdoado",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "multa_perdoada",
+   "fieldtype": "Currency",
+   "label": "Multa Perdoada",
    "no_copy": 1,
    "read_only": 1
   },
@@ -412,7 +471,7 @@
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-30 15:00:00.000000",
+ "modified": "2026-11-30 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Entre MC",
  "name": "Reestruturacao De Credito",

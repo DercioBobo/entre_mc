@@ -44,6 +44,14 @@ frappe.ui.form.on("Reestruturacao De Credito", {
 		frm.trigger("refresh");
 	},
 
+	incluir_multa(frm) {
+		recalcular_acordo(frm);
+	},
+
+	incluir_mora(frm) {
+		recalcular_acordo(frm);
+	},
+
 	// Parte das condições em vigor - o utilizador só altera o que foi acordado.
 	pedido_de_credito(frm) {
 		carregar_situacao_atual(frm, true);
@@ -79,13 +87,74 @@ frappe.ui.form.on("Reestruturacao De Credito", {
 });
 
 frappe.ui.form.on("Linha Do Acordo", {
+	// Linha nova já vem com o que falta distribuir (e a data a seguir à anterior).
+	linhas_do_acordo_add(frm, cdt, cdn) {
+		const linha = locals[cdt][cdn];
+		const outras = (frm.doc.linhas_do_acordo || []).filter((l) => l.name !== cdn);
+		const falta = flt(total_a_acordar(frm) - soma_das_linhas(outras), 2);
+		if (falta > 0) frappe.model.set_value(cdt, cdn, "valor", falta);
+		const datas = outras.map((l) => l.data_limite).filter(Boolean).sort();
+		if (datas.length && !linha.data_limite) {
+			frappe.model.set_value(cdt, cdn, "data_limite", frappe.datetime.add_months(datas[datas.length - 1], 1));
+		}
+		recalcular_acordo(frm);
+	},
 	valor(frm) {
-		atualizar_total(frm);
+		recalcular_acordo(frm, true);
 	},
 	linhas_do_acordo_remove(frm) {
-		atualizar_total(frm);
+		recalcular_acordo(frm);
 	},
 });
+
+function soma_das_linhas(linhas) {
+	return flt(
+		(linhas || []).reduce((soma, linha) => soma + flt(linha.valor), 0),
+		2
+	);
+}
+
+function total_a_acordar(frm) {
+	return flt(
+		flt(frm.doc.capital_em_aberto) +
+			flt(frm.doc.juros_em_aberto) +
+			(frm.doc.incluir_mora ? flt(frm.doc.mora_em_aberto) : 0) +
+			(frm.doc.incluir_multa ? flt(frm.doc.multa_em_aberto) : 0),
+		2
+	);
+}
+
+// Mesmas contas que o servidor faz ao gravar (_preparar_acordo), feitas logo no
+// formulário: Total a Acordar, o que fica incluído/perdoado, e quanto falta
+// distribuir pelos pagamentos (ou quanto excede).
+function recalcular_acordo(frm, avisar_excesso) {
+	if (frm.doc.tipo !== ACORDO || frm.doc.docstatus !== 0) return;
+	const alvo = total_a_acordar(frm);
+	const total = soma_das_linhas(frm.doc.linhas_do_acordo);
+	const mora = frm.doc.incluir_mora ? flt(frm.doc.mora_em_aberto) : 0;
+	const multa = frm.doc.incluir_multa ? flt(frm.doc.multa_em_aberto) : 0;
+	frm.set_value({
+		minimo_a_recuperar: flt(flt(frm.doc.capital_em_aberto) + flt(frm.doc.juros_em_aberto), 2),
+		valor_por_acordar: alvo,
+		total_acordado: total,
+		em_falta: flt(alvo - total, 2),
+		mora_incluida: mora,
+		multa_incluida: multa,
+		mora_perdoada: flt(flt(frm.doc.mora_em_aberto) - mora, 2),
+		multa_perdoada: flt(flt(frm.doc.multa_em_aberto) - multa, 2),
+	}).then(() => mostrar_alerta_de_encargos(frm));
+	if (avisar_excesso && total > alvo + 0.005) {
+		frappe.show_alert(
+			{
+				message: __("Os pagamentos excedem o Total a Acordar em {0}.", [
+					format_currency(total - alvo, frappe.defaults.get_default("currency")),
+				]),
+				indicator: "red",
+			},
+			6
+		);
+	}
+}
 
 // Saldo em Aberto e prestações por pagar do Pedido à Data da Reestruturação,
 // calculados no servidor sem gravar - para ver a situação atual logo ao escolher
@@ -113,8 +182,7 @@ function carregar_situacao_atual(frm, preencher_saldos) {
 					multa_em_aberto: saldo.multa,
 					mora_em_aberto: saldo.mora,
 					saldo_total: flt(saldo.capital + saldo.juros + saldo.multa + saldo.mora, 2),
-					minimo_a_recuperar: flt(saldo.capital + saldo.juros, 2),
-				});
+				}).then(() => recalcular_acordo(frm));
 			}
 			wrapper.html(tabela_do_plano(plano));
 		},
@@ -162,11 +230,6 @@ function tabela_do_plano(plano) {
 	</table></div>`;
 }
 
-function atualizar_total(frm) {
-	const total = (frm.doc.linhas_do_acordo || []).reduce((soma, linha) => soma + flt(linha.valor), 0);
-	frm.set_value("total_acordado", total);
-}
-
 function texto_dos_encargos(frm) {
 	const moeda = (v) => format_currency(v, frappe.defaults.get_default("currency"));
 	const partes = [];
@@ -190,9 +253,28 @@ function texto_dos_encargos(frm) {
 }
 
 function mostrar_alerta_de_encargos(frm) {
-	if (frm.doc.tipo !== ACORDO || frm.is_new()) return;
-	const mensagem = texto_dos_encargos(frm);
-	if (mensagem) frm.dashboard.set_headline_alert(mensagem, "orange");
+	if (frm.doc.tipo !== ACORDO) {
+		frm.dashboard.clear_headline();
+		return;
+	}
+	const partes = [];
+	let cor = "orange";
+	if (frm.doc.docstatus === 0 && frm.doc.pedido_de_credito) {
+		const moeda = (v) => format_currency(v, frappe.defaults.get_default("currency"));
+		const falta = flt(frm.doc.em_falta);
+		if (falta > 0.005) {
+			partes.push(__("Falta distribuir <b>{0}</b> pelos pagamentos.", [moeda(falta)]));
+		} else if (falta < -0.005) {
+			partes.push(__("Os pagamentos <b>excedem</b> o Total a Acordar em <b>{0}</b>.", [moeda(-falta)]));
+			cor = "red";
+		} else if ((frm.doc.linhas_do_acordo || []).length) {
+			partes.push(__("Pagamentos certos com o Total a Acordar ({0}).", [moeda(frm.doc.valor_por_acordar)]));
+		}
+	}
+	const encargos = texto_dos_encargos(frm);
+	if (encargos) partes.push(encargos);
+	if (partes.length) frm.dashboard.set_headline_alert(partes.join("<br>"), cor);
+	else frm.dashboard.clear_headline();
 }
 
 function mostrar_estado(frm) {
