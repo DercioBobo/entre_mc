@@ -232,29 +232,28 @@ function tabela_do_plano(plano) {
 
 function texto_dos_encargos(frm) {
 	const moeda = (v) => format_currency(v, frappe.defaults.get_default("currency"));
+	// "X de Multa e Y de Juros de Mora", só com as parcelas diferentes de 0.
+	const descrever = (multa, mora) =>
+		[
+			flt(multa) > 0 ? __("{0} de Multa", [moeda(multa)]) : null,
+			flt(mora) > 0 ? __("{0} de Juros de Mora", [moeda(mora)]) : null,
+		]
+			.filter(Boolean)
+			.join(__(" e "));
 	const partes = [];
-	if (flt(frm.doc.multa_perdoada) > 0 || flt(frm.doc.mora_perdoada) > 0) {
-		partes.push(
-			__("Este acordo <b>perdoa</b> {0} de Multa e {1} de Juros de Mora.", [
-				moeda(frm.doc.multa_perdoada),
-				moeda(frm.doc.mora_perdoada),
-			])
-		);
-	}
-	if (flt(frm.doc.multa_incluida) > 0 || flt(frm.doc.mora_incluida) > 0) {
-		partes.push(
-			__("Este acordo <b>inclui</b> {0} de Multa e {1} de Juros de Mora no total a pagar.", [
-				moeda(frm.doc.multa_incluida),
-				moeda(frm.doc.mora_incluida),
-			])
-		);
-	}
+	const perdoa = descrever(frm.doc.multa_perdoada, frm.doc.mora_perdoada);
+	if (perdoa) partes.push(__("Este acordo <b>perdoa</b> {0}.", [perdoa]));
+	const inclui = descrever(frm.doc.multa_incluida, frm.doc.mora_incluida);
+	if (inclui) partes.push(__("Este acordo <b>inclui</b> {0} no total a pagar.", [inclui]));
 	return partes.join("<br>");
 }
 
 function mostrar_alerta_de_encargos(frm) {
+	// Num campo HTML próprio (substituído a cada alteração) - o headline alert do
+	// Frappe acumula uma mensagem nova por cada chamada em vez de a substituir.
+	const wrapper = frm.get_field("alerta_do_acordo").$wrapper;
 	if (frm.doc.tipo !== ACORDO) {
-		frm.dashboard.clear_headline();
+		wrapper.empty();
 		return;
 	}
 	const partes = [];
@@ -273,8 +272,15 @@ function mostrar_alerta_de_encargos(frm) {
 	}
 	const encargos = texto_dos_encargos(frm);
 	if (encargos) partes.push(encargos);
-	if (partes.length) frm.dashboard.set_headline_alert(partes.join("<br>"), cor);
-	else frm.dashboard.clear_headline();
+	const estilos = {
+		orange: "background: var(--bg-orange); color: var(--text-on-orange);",
+		red: "background: var(--bg-red); color: var(--text-on-red);",
+	};
+	wrapper.html(
+		partes.length
+			? `<div style="${estilos[cor]} padding: 10px 14px; border-radius: var(--border-radius-md); margin-bottom: 12px; font-size: 13px;">${partes.join("<br>")}</div>`
+			: ""
+	);
 }
 
 function mostrar_estado(frm) {
