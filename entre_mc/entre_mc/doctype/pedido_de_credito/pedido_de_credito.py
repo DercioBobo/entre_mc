@@ -15,6 +15,7 @@ from entre_mc.utils.reembolso import (
 	ESTADOS_FECHADOS,
 	atualizar_encargos_da_linha,
 	atualizar_estado_da_linha,
+	calcular_indicadores_de_atraso,
 	calcular_saldos,
 )
 
@@ -113,10 +114,13 @@ class PedidoDeCredito(Document):
 		definição de cada um; nome do método mantido por compatibilidade com os callers
 		existentes (tasks.py, Reembolso), apesar de já não calcular só o saldo em dívida."""
 		settings = get_settings()
-		saldo, divida, em_risco = calcular_saldos(self.plano_de_amortizacao, settings, nowdate())
+		hoje = nowdate()
+		saldo, divida, em_risco = calcular_saldos(self.plano_de_amortizacao, settings, hoje)
 		self.saldo_em_divida = saldo
 		self.divida = divida
 		self.em_risco = em_risco
+		# Secção "Atraso e Risco" - ver `calcular_indicadores_de_atraso`.
+		self.update(calcular_indicadores_de_atraso(self.plano_de_amortizacao, settings, hoje))
 
 	def marcar_como_liquidado(self, motivo=None):
 		"""Chamado quando a Garantia associada é executada (dação em pagamento): o

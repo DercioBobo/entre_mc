@@ -222,6 +222,63 @@ def decompor_saldos(rows, settings, hoje):
 	return {k: flt(v) for k, v in saldo.items()}, {k: flt(v) for k, v in divida.items()}
 
 
+def calcular_indicadores_de_atraso(rows, settings, hoje):
+	"""Indicadores de atraso/risco gravados no Pedido De Credito (secção "Atraso e
+	Risco") para listas e mensagens que só leem campos do pedido, não o plano:
+
+	- `divida_capital/juros/multa/mora`: a Dívida de `decompor_saldos` por componente;
+	- `dias_em_atraso`: dias da prestação em atraso mais antiga (já descontada a
+	  tolerância), 0 sem atraso;
+	- `prestacoes_em_atraso`: n.º de prestações com valor em falta e em atraso;
+	- `saldo_nao_vencido`: Capital + Juros ainda em falta das prestações não vencidas;
+	- `carteira_em_risco`: Dívida + Saldo Não Vencido (todo o saldo do crédito) se
+	  houver alguma prestação em atraso, 0 caso contrário - definição clássica do
+	  PAR, distinta de `em_risco` (Dívida + só a próxima prestação);
+	- `data_fim_do_credito`: data limite da última prestação do plano em vigor.
+
+	Mesmo critério de atraso de `calcular_saldos` (datas, nunca o `status`)."""
+	hoje = getdate(hoje)
+	_saldo, divida = decompor_saldos(rows, settings, hoje)
+	dias_em_atraso = 0
+	prestacoes_em_atraso = 0
+	saldo_nao_vencido = 0
+	data_fim = None
+
+	for row in rows:
+		if row.get("status") != "Reestruturado" and row.data_limite_pagamento:
+			limite = getdate(row.data_limite_pagamento)
+			data_fim = max(data_fim, limite) if data_fim else limite
+
+		capital_juros = (flt(row.capital_mensal) - flt(row.capital_pago)) + (
+			flt(row.juros_mensais) - flt(row.juros_pago)
+		)
+		encargos = (flt(row.multa_aplicada) - flt(row.multa_paga) - flt(row.multa_perdoada)) + (
+			flt(row.juros_mora_aplicado) - flt(row.juros_mora_pago) - flt(row.juros_mora_perdoado)
+		)
+		if flt(capital_juros + encargos) <= 0:
+			continue
+
+		atraso = date_diff(hoje, row.data_limite_pagamento) - flt(settings.dias_de_tolerancia)
+		if atraso > 0:
+			prestacoes_em_atraso += 1
+			dias_em_atraso = max(dias_em_atraso, atraso)
+		else:
+			saldo_nao_vencido += capital_juros
+
+	total_divida = flt(sum(divida.values()))
+	return {
+		"divida_capital": divida["capital"],
+		"divida_juros": divida["juros"],
+		"divida_multa": divida["multa"],
+		"divida_mora": divida["mora"],
+		"dias_em_atraso": int(dias_em_atraso),
+		"prestacoes_em_atraso": prestacoes_em_atraso,
+		"saldo_nao_vencido": flt(saldo_nao_vencido),
+		"carteira_em_risco": flt(total_divida + saldo_nao_vencido) if total_divida > 0 else 0,
+		"data_fim_do_credito": data_fim,
+	}
+
+
 def atualizar_encargos_da_linha(row, taxa_diaria_de_multa, juros_de_mora, settings, data_pagamento, precision):
 	if row.get("encargos_congelados"):
 		# Dívida congelada (ver Congelamento De Divida): a Multa e o Juros de Mora

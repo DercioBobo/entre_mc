@@ -35,6 +35,17 @@
   "data_de_congelamento",
   "reestruturado",
   "observacoes_liquidacao",
+  "sb_atraso",
+  "divida_capital",
+  "divida_juros",
+  "divida_mora",
+  "divida_multa",
+  "cb_atraso",
+  "dias_em_atraso",
+  "prestacoes_em_atraso",
+  "saldo_nao_vencido",
+  "carteira_em_risco",
+  "data_fim_do_credito",
   "sb_garantias",
   "garantias",
   "sb_documentacao",
@@ -253,6 +264,79 @@
   },
   {
    "collapsible": 1,
+   "fieldname": "sb_atraso",
+   "fieldtype": "Section Break",
+   "label": "Atraso e Risco"
+  },
+  {
+   "fieldname": "divida_capital",
+   "fieldtype": "Currency",
+   "label": "Capital Atrasado",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "divida_juros",
+   "fieldtype": "Currency",
+   "label": "Juros Atrasados",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "divida_mora",
+   "fieldtype": "Currency",
+   "label": "Mora Atrasada",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "divida_multa",
+   "fieldtype": "Currency",
+   "label": "Multa Atrasada",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_atraso",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "dias_em_atraso",
+   "fieldtype": "Int",
+   "label": "Dias em Atraso",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "prestacoes_em_atraso",
+   "fieldtype": "Int",
+   "label": "Prestações em Atraso",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "saldo_nao_vencido",
+   "fieldtype": "Currency",
+   "label": "Saldo Não Vencido",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "carteira_em_risco",
+   "fieldtype": "Currency",
+   "label": "Carteira em Risco",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "data_fim_do_credito",
+   "fieldtype": "Date",
+   "label": "Prazo do Crédito",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "collapsible": 1,
    "fieldname": "sb_garantias",
    "fieldtype": "Section Break",
    "label": "Garantias"
@@ -338,7 +422,7 @@
    "link_fieldname": "pedido_de_credito"
   }
  ],
- "modified": "2026-11-19 12:00:00.000000",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Entre MC",
  "name": "Pedido De Credito",
