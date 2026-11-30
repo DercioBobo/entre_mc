@@ -150,8 +150,8 @@ def calcular_saldos(rows, settings, hoje):
 	- `divida`: só a parte de prestações já em atraso (data_limite_pagamento + a
 	  tolerância já ultrapassada) - o termo "dívida" só se aplica aqui, nunca ao
 	  saldo do crédito ainda dentro do prazo.
-	- `em_risco`: `divida` + a próxima prestação ainda não vencida (0 se não houver
-	  nenhuma prestação em atraso) - um cliente já atrasado numa prestação tende a
+	- `em_risco`: `divida` + a próxima prestação ainda não vencida, se existir (0 se
+	  não houver nenhuma prestação em atraso) - um cliente já atrasado numa prestação tende a
 	  atrasar-se também na seguinte, por isso essa é a soma que compõe a "Carteira
 	  em Risco".
 
@@ -184,7 +184,9 @@ def calcular_saldos(rows, settings, hoje):
 			proxima_numero = row.numero
 			proxima_valor = valor_em_falta
 
-	em_risco = flt(divida + proxima_valor) if divida and proxima_numero is not None else 0
+	# Sem prestação futura (crédito já todo vencido) o Em Risco é a própria
+	# dívida - exigir uma "próxima" zerava precisamente os créditos mais em risco.
+	em_risco = flt(divida + proxima_valor) if divida else 0
 	return flt(saldo_do_credito), flt(divida), em_risco
 
 
