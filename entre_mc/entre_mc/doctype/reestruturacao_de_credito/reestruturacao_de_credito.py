@@ -142,8 +142,18 @@ class ReestruturacaoDeCredito(Document):
 		Capital no total - a Multa e a Mora incluídas entram na parte de Juros, que é
 		o rendimento da instituição, e não voltam a ser contadas como Multa/Mora."""
 		linhas = sorted(self.linhas_do_acordo, key=lambda l: (getdate(l.data_limite) if l.data_limite else None, l.idx))
+		minimo = flt(flt(self.capital_em_aberto) + flt(self.juros_em_aberto), 2)
+		self.minimo_a_recuperar = minimo
 		if not linhas:
-			frappe.throw(_("Indique os Pagamentos Acordados (data e valor de cada pagamento)."))
+			# Rascunho ainda sem pagamentos: grava na mesma, para mostrar o Saldo em
+			# Aberto e o mínimo - os pagamentos só são exigidos ao submeter.
+			for campo in ("total_acordado", "multa_incluida", "mora_incluida", "valor_a_reestruturar", "diferenca"):
+				self.set(campo, 0)
+			self.multa_perdoada = flt(self.multa_em_aberto, 2)
+			self.mora_perdoada = flt(self.mora_em_aberto, 2)
+			self.ultima_data_do_acordo = None
+			self.set("novo_plano", [])
+			return
 		for linha in linhas:
 			if not linha.data_limite or flt(linha.valor) <= 0:
 				frappe.throw(_("Linha {0} dos Pagamentos Acordados: indique a data e um valor positivo.").format(linha.idx))
@@ -162,7 +172,6 @@ class ReestruturacaoDeCredito(Document):
 		self.modo_de_quebra = self.modo_de_quebra or "Só na última data"
 
 		total = flt(sum(flt(linha.valor) for linha in linhas), 2)
-		minimo = flt(flt(self.capital_em_aberto) + flt(self.juros_em_aberto), 2)
 		moeda = frappe.db.get_default("currency")
 		if total < minimo - 0.005:
 			frappe.throw(
@@ -185,7 +194,6 @@ class ReestruturacaoDeCredito(Document):
 		self.multa_perdoada = flt(flt(self.multa_em_aberto) - self.multa_incluida, 2)
 
 		self.total_acordado = total
-		self.minimo_a_recuperar = minimo
 		self.valor_a_reestruturar = total
 		self.diferenca = flt(total - flt(self.saldo_total), 2)
 		self.ultima_data_do_acordo = max(getdate(linha.data_limite) for linha in linhas)
@@ -223,6 +231,10 @@ class ReestruturacaoDeCredito(Document):
 		"""Guarda o plano em vigor (já com os encargos à Data da Reestruturação)
 		como histórico, antes de on_submit o alterar, e regista o que este
 		documento vai terminar (para o repor se for cancelado)."""
+		if self.tipo == ACORDO and not self.linhas_do_acordo:
+			frappe.throw(_("Indique os Pagamentos Acordados (data e valor de cada pagamento) antes de submeter."))
+		if not self.novo_plano:
+			frappe.throw(_("O Novo Plano está vazio - grave o documento antes de submeter."))
 		pedido = frappe.get_doc("Pedido De Credito", self.pedido_de_credito, for_update=True)
 		_encargos_na_data(pedido, self.data_da_reestruturacao, get_settings(), self.name)
 		self.set("plano_anterior", [])
@@ -449,6 +461,34 @@ def _encargos_na_data(pedido, data, settings, este_documento=None):
 		atualizar_estado_da_linha(row, data, settings)
 	saldo, _divida = decompor_saldos(pedido.plano_de_amortizacao, settings, data)
 	return saldo
+
+
+@frappe.whitelist()
+def situacao_atual(pedido_de_credito, data=None, reestruturacao=None):
+	"""Saldo em Aberto e plano em vigor do Pedido na data indicada (em memória,
+	sem gravar) - para o formulário mostrar a situação atual logo ao escolher o
+	Pedido, antes de haver pagamentos acordados ou de gravar."""
+	frappe.has_permission("Pedido De Credito", "read", doc=pedido_de_credito, throw=True)
+	pedido = frappe.get_doc("Pedido De Credito", pedido_de_credito)
+	data = getdate(data or nowdate())
+	saldo = _encargos_na_data(pedido, data, get_settings(), reestruturacao)
+	linhas = []
+	for row in sorted(pedido.plano_de_amortizacao, key=lambda r: r.numero):
+		if row.status == "Reestruturado":
+			continue
+		linhas.append(
+			{
+				"numero": row.numero,
+				"data": row.data_limite_pagamento,
+				"capital": flt(row.capital_mensal) - flt(row.capital_pago),
+				"juros": flt(row.juros_mensais) - flt(row.juros_pago),
+				"multa": flt(row.multa_aplicada) - flt(row.multa_paga) - flt(row.multa_perdoada),
+				"mora": flt(row.juros_mora_aplicado) - flt(row.juros_mora_pago) - flt(row.juros_mora_perdoado),
+				"pago": flt(row.capital_pago) + flt(row.juros_pago) + flt(row.multa_paga) + flt(row.juros_mora_pago),
+				"status": row.status,
+			}
+		)
+	return {"saldo": saldo, "plano": linhas}
 
 
 @frappe.whitelist()

@@ -33,6 +33,11 @@ frappe.ui.form.on("Reestruturacao De Credito", {
 		}
 		mostrar_alerta_de_encargos(frm);
 		mostrar_estado(frm);
+		carregar_situacao_atual(frm, false);
+	},
+
+	data_da_reestruturacao(frm) {
+		carregar_situacao_atual(frm, true);
 	},
 
 	tipo(frm) {
@@ -41,6 +46,7 @@ frappe.ui.form.on("Reestruturacao De Credito", {
 
 	// Parte das condições em vigor - o utilizador só altera o que foi acordado.
 	pedido_de_credito(frm) {
+		carregar_situacao_atual(frm, true);
 		if (!frm.doc.pedido_de_credito) return;
 		frappe.call({
 			method: "entre_mc.entre_mc.doctype.reestruturacao_de_credito.reestruturacao_de_credito.condicoes_atuais",
@@ -80,6 +86,81 @@ frappe.ui.form.on("Linha Do Acordo", {
 		atualizar_total(frm);
 	},
 });
+
+// Saldo em Aberto e prestações por pagar do Pedido à Data da Reestruturação,
+// calculados no servidor sem gravar - para ver a situação atual logo ao escolher
+// o Pedido, antes de indicar os pagamentos acordados.
+function carregar_situacao_atual(frm, preencher_saldos) {
+	const wrapper = frm.get_field("plano_atual_html").$wrapper;
+	if (frm.doc.docstatus !== 0 || !frm.doc.pedido_de_credito) {
+		wrapper.empty();
+		return;
+	}
+	frappe.call({
+		method: "entre_mc.entre_mc.doctype.reestruturacao_de_credito.reestruturacao_de_credito.situacao_atual",
+		args: {
+			pedido_de_credito: frm.doc.pedido_de_credito,
+			data: frm.doc.data_da_reestruturacao,
+			reestruturacao: frm.is_new() ? null : frm.doc.name,
+		},
+		callback: (r) => {
+			if (!r.message) return;
+			const { saldo, plano } = r.message;
+			if (preencher_saldos) {
+				frm.set_value({
+					capital_em_aberto: saldo.capital,
+					juros_em_aberto: saldo.juros,
+					multa_em_aberto: saldo.multa,
+					mora_em_aberto: saldo.mora,
+					saldo_total: flt(saldo.capital + saldo.juros + saldo.multa + saldo.mora, 2),
+					minimo_a_recuperar: flt(saldo.capital + saldo.juros, 2),
+				});
+			}
+			wrapper.html(tabela_do_plano(plano));
+		},
+	});
+}
+
+function tabela_do_plano(plano) {
+	const moeda = (v) => format_currency(v, frappe.defaults.get_default("currency"));
+	if (!plano.length) return `<p class="text-muted">${__("Sem prestações.")}</p>`;
+	const cores = { Atrasado: "red", Pago: "green", Pendente: "blue", Parcial: "orange" };
+	const tot = { capital: 0, juros: 0, multa: 0, mora: 0 };
+	const linhas = plano
+		.map((l) => {
+			const aberto = l.capital + l.juros + l.multa + l.mora;
+			Object.keys(tot).forEach((k) => (tot[k] += l[k]));
+			return `<tr${aberto <= 0.005 ? ' class="text-muted"' : ""}>
+				<td>${l.numero}</td>
+				<td>${frappe.datetime.str_to_user(l.data)}</td>
+				<td class="text-right">${moeda(l.capital)}</td>
+				<td class="text-right">${moeda(l.juros)}</td>
+				<td class="text-right">${moeda(l.multa)}</td>
+				<td class="text-right">${moeda(l.mora)}</td>
+				<td class="text-right"><b>${moeda(aberto)}</b></td>
+				<td class="text-right">${moeda(l.pago)}</td>
+				<td><span class="indicator-pill ${cores[l.status] || "gray"}">${__(l.status || "")}</span></td>
+			</tr>`;
+		})
+		.join("");
+	const total = tot.capital + tot.juros + tot.multa + tot.mora;
+	return `<div class="table-responsive"><table class="table table-bordered table-sm" style="font-size: 12px">
+		<thead><tr>
+			<th>#</th><th>${__("Vencimento")}</th>
+			<th class="text-right">${__("Capital")}</th><th class="text-right">${__("Juros")}</th>
+			<th class="text-right">${__("Multa")}</th><th class="text-right">${__("Juros de Mora")}</th>
+			<th class="text-right">${__("Em Aberto")}</th><th class="text-right">${__("Já Pago")}</th>
+			<th>${__("Estado")}</th>
+		</tr></thead>
+		<tbody>${linhas}</tbody>
+		<tfoot><tr>
+			<th colspan="2">${__("Total por pagar")}</th>
+			<th class="text-right">${moeda(tot.capital)}</th><th class="text-right">${moeda(tot.juros)}</th>
+			<th class="text-right">${moeda(tot.multa)}</th><th class="text-right">${moeda(tot.mora)}</th>
+			<th class="text-right">${moeda(total)}</th><th colspan="2"></th>
+		</tr></tfoot>
+	</table></div>`;
+}
 
 function atualizar_total(frm) {
 	const total = (frm.doc.linhas_do_acordo || []).reduce((soma, linha) => soma + flt(linha.valor), 0);
