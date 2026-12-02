@@ -20,7 +20,8 @@
   "motivo",
   "sb_prestacoes",
   "prestacoes",
-  "total_perdoado"
+  "total_perdoado",
+  "saldo_pos_perdao"
  ],
  "fields": [
   {
@@ -121,11 +122,19 @@
    "fieldtype": "Currency",
    "label": "Total Perdoado",
    "read_only": 1
+  },
+  {
+   "description": "Saldo do Crédito (capital + juros + multa + juros de mora em aberto) depois de aplicado este perdão.",
+   "fieldname": "saldo_pos_perdao",
+   "fieldtype": "Currency",
+   "label": "Saldo pós Perdão",
+   "no_copy": 1,
+   "read_only": 1
   }
  ],
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-19 12:00:00.000000",
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Entre MC",
  "name": "Perdao De Multa",

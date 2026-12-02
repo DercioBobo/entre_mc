@@ -15,7 +15,6 @@
   "promotor",
   "origem",
   "produto",
-  "valor_pretendido",
   "sb_estado",
   "estado",
   "motivo_da_perda",
@@ -91,7 +90,7 @@
    "options": "User"
   },
   {
-   "default": "Terreno",
+   "default": "Campo",
    "fieldname": "origem",
    "fieldtype": "Link",
    "in_standard_filter": 1,
@@ -103,11 +102,6 @@
    "fieldtype": "Link",
    "label": "Produto de Interesse",
    "options": "Produto"
-  },
-  {
-   "fieldname": "valor_pretendido",
-   "fieldtype": "Currency",
-   "label": "Valor Pretendido"
   },
   {
    "fieldname": "sb_estado",
@@ -230,7 +224,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-16 00:00:00.000000",
+ "modified": "2026-12-02 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Entre MC",
  "name": "Prospecto",

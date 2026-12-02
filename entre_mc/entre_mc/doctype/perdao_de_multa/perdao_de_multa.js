@@ -9,13 +9,22 @@ frappe.ui.form.on("Perdao De Multa", {
 	},
 
 	refresh(frm) {
-		if (frm.doc.docstatus === 0) remover_linhas_vazias(frm);
+		if (frm.doc.docstatus === 0) {
+			remover_linhas_vazias(frm);
+			// Documento já gravado: o servidor calculou saldo_pos_perdao =
+			// saldo antes - total_perdoado, por isso a base recupera-se daí.
+			if (frm._saldo_antes_do_perdao == null && frm.doc.saldo_pos_perdao != null && !frm.is_new()) {
+				frm._saldo_antes_do_perdao = flt(frm.doc.saldo_pos_perdao) + flt(frm.doc.total_perdoado);
+			}
+		}
 		toggle_botao_carregar(frm);
 	},
 
 	// O refresh não corre ao mudar um campo, por isso num documento novo/não
 	// gravado o botão só apareceria depois de gravar.
 	pedido_de_credito(frm) {
+		frm._saldo_antes_do_perdao = null;
+		frm.set_value("saldo_pos_perdao", null);
 		toggle_botao_carregar(frm);
 		aviso_recarregar(frm);
 	},
@@ -32,7 +41,35 @@ frappe.ui.form.on("Perdao De Multa", {
 	perdoar_tudo(frm) {
 		aviso_recarregar(frm);
 	},
+
+	prestacoes_remove(frm) {
+		recalcular_totais(frm);
+	},
 });
+
+frappe.ui.form.on("Prestacao Perdoada", {
+	valor_perdoado_multa(frm) {
+		recalcular_totais(frm);
+	},
+	valor_perdoado_mora(frm) {
+		recalcular_totais(frm);
+	},
+});
+
+// Atualiza "Total Perdoado" e "Saldo pós Perdão" à medida que os valores da
+// tabela mudam. O valor definitivo continua a ser o do servidor ao gravar
+// (validate) e ao submeter (saldo efetivo do Pedido).
+function recalcular_totais(frm) {
+	if (frm.doc.docstatus !== 0) return;
+	const total = (frm.doc.prestacoes || []).reduce(
+		(soma, p) => soma + flt(p.valor_perdoado_multa) + flt(p.valor_perdoado_mora),
+		0
+	);
+	frm.set_value("total_perdoado", flt(total, 2));
+	if (frm._saldo_antes_do_perdao != null) {
+		frm.set_value("saldo_pos_perdao", flt(Math.max(frm._saldo_antes_do_perdao - total, 0), 2));
+	}
+}
 
 function toggle_botao_carregar(frm) {
 	const label = __("Carregar Prestações em Atraso");
@@ -74,7 +111,8 @@ function carregar_prestacoes(frm) {
 			perdoar_tudo: frm.doc.perdoar_tudo,
 		},
 		callback: (r) => {
-			const prestacoes = r.message || [];
+			const { prestacoes = [], saldo_atual } = r.message || {};
+			frm._saldo_antes_do_perdao = flt(saldo_atual);
 			if (!prestacoes.length) {
 				frappe.msgprint(
 					__("Não há prestações com Multa ou Juros de Mora em aberto para este Pedido de Crédito nas condições indicadas.")
@@ -93,6 +131,7 @@ function carregar_prestacoes(frm) {
 				row.valor_perdoado_mora = p.valor_perdoado_mora;
 			});
 			frm.refresh_field("prestacoes");
+			recalcular_totais(frm);
 			frm.dashboard.clear_headline();
 			if (!frm.doc.perdoar_tudo && !frm.doc.periodo_de && !frm.doc.periodo_ate) {
 				frm.dashboard.set_headline_alert(

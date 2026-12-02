@@ -12,7 +12,7 @@ para uma origem inexistente.
 
 import frappe
 
-ORIGENS_POR_DEFEITO = ("Terreno", "Redes Sociais", "Indicação", "Outro")
+ORIGENS_POR_DEFEITO = ("Campo", "Redes Sociais", "Indicação", "Outro")
 
 
 def execute():

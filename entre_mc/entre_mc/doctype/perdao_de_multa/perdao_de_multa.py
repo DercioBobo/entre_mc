@@ -50,6 +50,7 @@ from entre_mc.utils.reembolso import (
 	atualizar_encargos_da_linha,
 	atualizar_estado_da_linha,
 	calcular_multa_no_periodo,
+	calcular_saldos,
 )
 
 
@@ -124,6 +125,14 @@ class PerdaoDeMulta(Document):
 
 		self.total_perdoado = flt(total, 2)
 
+		# Previsão do Saldo do Crédito depois do perdão - mesma base que
+		# `carregar_prestacoes_em_atraso` devolve ao formulário (encargos de todas
+		# as prestações em aberto atualizados para hoje, em memória - o pedido não
+		# é gravado aqui), para o valor ao gravar bater com o calculado ao vivo.
+		numeros = {item.numero for item in self.prestacoes}
+		saldo_atual = _saldo_atual(pedido, settings, hoje, ja_atualizadas=numeros)
+		self.saldo_pos_perdao = flt(max(saldo_atual - self.total_perdoado, 0), 2)
+
 	def on_submit(self):
 		pedido = frappe.get_doc("Pedido De Credito", self.pedido_de_credito, for_update=True)
 		settings = get_settings()
@@ -154,6 +163,9 @@ class PerdaoDeMulta(Document):
 
 		pedido.atualizar_saldo_em_divida()
 		pedido.save(ignore_permissions=True)
+		# Grava o saldo efetivo (os valores perdoados podem ter sido limitados ao
+		# disponível acima) - fica como fotografia do momento do perdão.
+		self.db_set("saldo_pos_perdao", flt(pedido.saldo_em_divida, 2))
 
 	def before_cancel(self):
 		impedir_cancelamento_apos_reestruturacao(
@@ -182,6 +194,18 @@ class PerdaoDeMulta(Document):
 
 		pedido.atualizar_saldo_em_divida()
 		pedido.save(ignore_permissions=True)
+
+
+def _saldo_atual(pedido, settings, hoje, ja_atualizadas=()):
+	"""Saldo do Crédito com os encargos das prestações em aberto recalculados
+	para hoje (em memória). `ja_atualizadas`: números de prestações cujos
+	encargos o chamador já recalculou, para não os recalcular de novo."""
+	for row in pedido.plano_de_amortizacao:
+		if row.status in ESTADOS_FECHADOS or row.numero in ja_atualizadas:
+			continue
+		atualizar_encargos_da_linha(row, pedido.taxa_diaria_de_multa, pedido.juros_de_mora, settings, hoje, 2)
+	saldo, _divida, _em_risco = calcular_saldos(pedido.plano_de_amortizacao, settings, hoje)
+	return flt(saldo, 2)
 
 
 def _outra_isencao_ativa(pedido_de_credito, numero, excluir_nome):
@@ -214,7 +238,7 @@ def _outra_isencao_ativa(pedido_de_credito, numero, excluir_nome):
 def carregar_prestacoes_em_atraso(pedido_de_credito, periodo_de=None, periodo_ate=None, perdoar_tudo=0):
 	"""Prestações do Pedido De Credito com Multa e/ou Juros de Mora em aberto
 	(recalculados para hoje, em memória - sem gravar), para preencher a tabela
-	do Perdao De Multa.
+	do Perdao De Multa, mais o `saldo_atual` do crédito antes do perdão.
 
 	Sem `perdoar_tudo`: `periodo_de`/`periodo_ate` filtram e dimensionam só a
 	Multa (ver `calcular_multa_no_periodo`) - Juros de Mora não é sugerido
@@ -230,12 +254,15 @@ def carregar_prestacoes_em_atraso(pedido_de_credito, periodo_de=None, periodo_at
 	hoje = getdate(nowdate())
 	perdoar_tudo = cint(perdoar_tudo)
 
+	# Atualiza os encargos de todas as prestações em aberto e devolve o saldo
+	# antes do perdão, base do "Saldo pós Perdão" calculado ao vivo no formulário.
+	saldo_atual = _saldo_atual(pedido, settings, hoje)
+
 	prestacoes = []
 	for row in pedido.plano_de_amortizacao:
 		if row.status in ESTADOS_FECHADOS:
 			continue
 
-		atualizar_encargos_da_linha(row, pedido.taxa_diaria_de_multa, pedido.juros_de_mora, settings, hoje, 2)
 		disponivel_multa = flt(flt(row.multa_aplicada) - flt(row.multa_paga) - flt(row.multa_perdoada), 2)
 		disponivel_mora = flt(
 			flt(row.juros_mora_aplicado) - flt(row.juros_mora_pago) - flt(row.juros_mora_perdoado), 2
@@ -266,4 +293,4 @@ def carregar_prestacoes_em_atraso(pedido_de_credito, periodo_de=None, periodo_at
 			}
 		)
 
-	return prestacoes
+	return {"prestacoes": prestacoes, "saldo_atual": saldo_atual}

@@ -11,3 +11,4 @@ entre_mc.patches.origens_de_prospecto
 entre_mc.patches.marcar_prestacoes_reestruturadas
 entre_mc.patches.recalcular_saldos_dos_reembolsos
 entre_mc.patches.tipo_e_estado_das_reestruturacoes
+entre_mc.patches.renomear_origem_terreno_para_campo
